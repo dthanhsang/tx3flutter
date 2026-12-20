@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
 import '../services/app_store.dart';
 import '../services/firebase_sync_service.dart';
@@ -12,6 +13,8 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  static const _googleWebClientId = '1080487133665-fudcccc9342s8euops1uhfibht5gih0g.apps.googleusercontent.com';
+
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
@@ -36,7 +39,6 @@ class _AuthScreenState extends State<AuthScreen> {
         ? await auth.register(_nameCtrl.text, _emailCtrl.text, _passCtrl.text)
         : await auth.login(_emailCtrl.text, _passCtrl.text);
     if (ok) {
-      // Tự tạo bản ghi cá nhân users/<emailKey> ngay khi đăng nhập nếu chưa vào team
       await auth.pushSnapshot(installations: store.installations, warehouse: store.warehouse);
     }
     if (!mounted) return;
@@ -44,6 +46,42 @@ class _AuthScreenState extends State<AuthScreen> {
       _loading = false;
       if (!ok) _error = msg;
     });
+  }
+
+  Future<void> _signInGoogle() async {
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+    try {
+      final gs = GoogleSignIn(serverClientId: _googleWebClientId, scopes: const ['email', 'profile']);
+      await gs.signOut();
+      final account = await gs.signIn();
+      if (account == null) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
+      final ga = await account.authentication;
+      final token = ga.idToken ?? '';
+      if (!mounted) return;
+      final auth = context.read<FirebaseSyncService>();
+      final store = context.read<AppStore>();
+      final (ok, msg) = await auth.signInWithGoogleIdToken(token);
+      if (ok) {
+        await auth.pushSnapshot(installations: store.installations, warehouse: store.warehouse);
+      }
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (!ok) _error = msg;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Đăng nhập Google chưa sẵn sàng: $e';
+      });
+    }
   }
 
   void _openForgotDialog() {
@@ -97,30 +135,20 @@ class _AuthScreenState extends State<AuthScreen> {
                       Container(
                         width: 58,
                         height: 58,
-                        decoration: BoxDecoration(
-                          color: p.accent,
-                          borderRadius: BorderRadius.circular(17),
-                        ),
+                        decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(17)),
                         alignment: Alignment.center,
                         child: const Text('CT', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
                       ),
                       const SizedBox(height: 12),
                       Text('Commal Tools', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: p.textPrimary)),
                       const SizedBox(height: 4),
-                      Text(
-                        _isSignup ? 'Tạo tài khoản mới' : 'Đăng nhập để đồng bộ dữ liệu',
-                        style: TextStyle(fontSize: 13, color: p.textSecondary),
-                      ),
+                      Text(_isSignup ? 'Tạo tài khoản mới' : 'Đăng nhập để đồng bộ dữ liệu', style: TextStyle(fontSize: 13, color: p.textSecondary)),
                       const SizedBox(height: 18),
                       if (_isSignup) ...[
                         TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Họ tên')),
                         const SizedBox(height: 10),
                       ],
-                      TextField(
-                        controller: _emailCtrl,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(labelText: 'Email'),
-                      ),
+                      TextField(controller: _emailCtrl, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _passCtrl,
@@ -135,11 +163,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       if (_isSignup) ...[
                         const SizedBox(height: 10),
-                        TextField(
-                          controller: _confirmCtrl,
-                          obscureText: !_showPass,
-                          decoration: const InputDecoration(labelText: 'Xác nhận mật khẩu'),
-                        ),
+                        TextField(controller: _confirmCtrl, obscureText: !_showPass, decoration: const InputDecoration(labelText: 'Xác nhận mật khẩu')),
                       ] else
                         Align(
                           alignment: Alignment.centerRight,
@@ -149,7 +173,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         const SizedBox(height: 4),
                         Text(_error, style: TextStyle(color: p.danger, fontSize: 12)),
                       ],
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       SizedBox(
                         width: double.infinity,
                         height: 48,
@@ -159,6 +183,17 @@ class _AuthScreenState extends State<AuthScreen> {
                           child: _loading
                               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                               : Text(_isSignup ? 'Đăng ký tài khoản' : 'Đăng nhập', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: OutlinedButton.icon(
+                          onPressed: _loading ? null : _signInGoogle,
+                          style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                          icon: const Icon(Icons.account_circle_outlined, size: 19),
+                          label: const Text('Tiếp tục với Google', style: TextStyle(fontWeight: FontWeight.w600)),
                         ),
                       ),
                       const SizedBox(height: 6),

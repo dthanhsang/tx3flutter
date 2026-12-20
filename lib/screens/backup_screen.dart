@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/app_store.dart';
+import '../services/export_service.dart';
 import '../services/firebase_sync_service.dart';
 import '../theme/commal_theme.dart';
+import 'map_screen.dart';
 
 class BackupScreen extends StatelessWidget {
   const BackupScreen({super.key});
@@ -12,6 +14,7 @@ class BackupScreen extends StatelessWidget {
     final p = CommalPalette.of(context);
     final store = context.watch<AppStore>();
     final sync = context.watch<FirebaseSyncService>();
+    final locatedCount = store.installations.where((e) => e.hasLocation).length;
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -30,7 +33,9 @@ class BackupScreen extends StatelessWidget {
                   children: [
                     Expanded(child: _tile(p, 'Bản lắp đặt', '${store.installations.length}', p.accent)),
                     const SizedBox(width: 8),
-                    Expanded(child: _tile(p, 'Box trong kho', '${store.inStockCount}', p.success)),
+                    Expanded(child: _tile(p, 'Trong kho', '${store.inStockCount}', p.success)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _tile(p, 'Có GPS', '$locatedCount', p.warning)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -45,9 +50,7 @@ class BackupScreen extends StatelessWidget {
                               installations: store.installations,
                               warehouse: store.warehouse,
                             );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-                            }
+                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
                           },
                     icon: const Icon(Icons.sync_rounded),
                     label: Text(sync.isSyncing ? 'Đang đồng bộ…' : 'Đồng bộ ngay'),
@@ -57,17 +60,59 @@ class BackupScreen extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(Icons.table_chart_outlined, color: p.success),
+                title: Text('Xuất báo cáo Excel (.xlsx)', style: TextStyle(fontWeight: FontWeight.w600, color: p.textPrimary)),
+                subtitle: Text('Gồm 2 sheet: LapDat và KhoBox', style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () async {
+                  final msg = await ExportService.exportExcelAndShare(
+                    installations: store.installations,
+                    warehouse: store.warehouse,
+                  );
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+                },
+              ),
+              Divider(height: 1, color: p.border),
+              ListTile(
+                leading: Icon(Icons.data_object_rounded, color: p.accent),
+                title: Text('Sao lưu file JSON', style: TextStyle(fontWeight: FontWeight.w600, color: p.textPrimary)),
+                subtitle: Text('Xuất toàn bộ lắp đặt & kho box', style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () async {
+                  final msg = await ExportService.exportJsonBackupAndShare(
+                    installations: store.installations,
+                    warehouse: store.warehouse,
+                  );
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+                },
+              ),
+              Divider(height: 1, color: p.border),
+              ListTile(
+                leading: Icon(Icons.map_outlined, color: p.warning),
+                title: Text('Bản đồ các Box đã lắp ($locatedCount)', style: TextStyle(fontWeight: FontWeight.w600, color: p.textPrimary)),
+                subtitle: Text('Xem ghim OpenStreetMap & chỉ đường Google Maps', style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MapScreen())),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
 
   Widget _tile(CommalPalette p, String label, String val, Color color) => Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: p.cardElevated, borderRadius: BorderRadius.circular(14), border: Border.all(color: p.border)),
         child: Column(
           children: [
-            Text(val, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
-            Text(label, style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
+            Text(val, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: color)),
+            Text(label, style: TextStyle(fontSize: 11, color: p.textSecondary)),
           ],
         ),
       );

@@ -101,6 +101,23 @@ class FirebaseSyncService extends ChangeNotifier {
     return (true, 'Đăng ký thành công');
   }
 
+
+  Future<(bool, String)> signInWithGoogleIdToken(String idToken) async {
+    if (idToken.trim().isEmpty) return (false, 'Không lấy được mã xác thực Google');
+    final (ok, data, err) = await _postIdentity('accounts:signInWithIdp', {
+      'postBody': 'id_token=$idToken&providerId=google.com',
+      'requestUri': 'http://localhost',
+      'returnIdpCredential': true,
+      'returnSecureToken': true,
+    });
+    if (!ok) return (false, err);
+    final email = ((data['email'] as String?) ?? '').trim().toLowerCase();
+    final name = ((data['displayName'] as String?) ?? (data['fullName'] as String?) ?? email.split('@').first).trim();
+    final token = (data['idToken'] as String?) ?? '';
+    await _saveUser(DtsAccount(name: name, email: email, idToken: token));
+    return (true, 'Đăng nhập Google thành công');
+  }
+
   Future<(bool, String)> changePassword(String oldPassword, String newPassword) async {
     final email = currentUser?.email ?? '';
     if (email.isEmpty) return (false, 'Chưa đăng nhập');

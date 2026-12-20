@@ -1,5 +1,5 @@
 name: commal_tools
-description: Commal Tools - Cross-platform Android Box Manager (iOS-style UI on Android & iOS)
+description: Commal Tools - Full Android & iOS Box Manager (Unified iOS-style Flutter App)
 publish_to: "none"
 version: 2.0.0+1
 
@@ -13,6 +13,18 @@ dependencies:
   http: ^1.2.2
   shared_preferences: ^2.3.2
   provider: ^6.1.2
+  google_sign_in: ^6.2.1
+  image_picker: ^1.1.2
+  google_mlkit_text_recognition: ^0.13.1
+  geolocator: ^13.0.1
+  geocoding: ^3.0.0
+  file_picker: ^8.1.2
+  url_launcher: ^6.3.0
+  share_plus: ^10.0.2
+  path_provider: ^2.1.4
+  excel: ^4.0.6
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
 
 dev_dependencies:
   flutter_test:

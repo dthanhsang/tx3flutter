@@ -42,7 +42,6 @@ String normalizeMac(String raw) {
   return raw.trim().toUpperCase();
 }
 
-/// Chuẩn hoá các cặp ký tự dễ đọc nhầm khi quét OCR nhãn box (8<->B, 0<->O, 1<->I/L, 5<->S, 2<->Z, 6<->G).
 String canonicalOcrMac(String raw) {
   final clean = normalizeMac(raw).replaceAll(RegExp(r'[^0-9A-Z]'), '');
   const map = {'O': '0', 'I': '1', 'L': '1', 'Z': '2', 'S': '5', 'G': '6', 'B': '8'};
@@ -122,6 +121,7 @@ class BoxInstallation {
   double? longitude;
   int? expiryDays;
   DateTime? expiryAt;
+  List<String> photoPaths;
   final DateTime installedAt;
 
   BoxInstallation({
@@ -138,16 +138,17 @@ class BoxInstallation {
     this.longitude,
     this.expiryDays,
     this.expiryAt,
+    List<String>? photoPaths,
     DateTime? installedAt,
-  }) : installedAt = installedAt ?? DateTime.now();
+  })  : photoPaths = photoPaths ?? [],
+        installedAt = installedAt ?? DateTime.now();
 
   bool get hasLocation => latitude != null && longitude != null;
 
   int? get remainingDays {
     final exp = expiryAt;
     if (exp == null) return null;
-    final diff = exp.difference(DateTime.now()).inHours;
-    return (diff / 24).ceil();
+    return (exp.difference(DateTime.now()).inHours / 24).ceil();
   }
 
   String buildCopyMessage() {
@@ -178,6 +179,7 @@ class BoxInstallation {
         'longitude': longitude,
         'expiryDays': expiryDays,
         'expiryAt': expiryAt?.toIso8601String(),
+        'photoPaths': photoPaths,
         'installedAt': installedAt.toIso8601String(),
       };
 
@@ -201,6 +203,7 @@ class BoxInstallation {
         longitude: (j['longitude'] as num?)?.toDouble(),
         expiryDays: (j['expiryDays'] as num?)?.toInt(),
         expiryAt: j['expiryAt'] != null ? DateTime.tryParse(j['expiryAt'] as String) : null,
+        photoPaths: (j['photoPaths'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
         installedAt: j['installedAt'] != null
             ? (DateTime.tryParse(j['installedAt'] as String) ?? DateTime.now())
             : DateTime.now(),

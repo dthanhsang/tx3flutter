@@ -1,33 +1,113 @@
 workflows:
   android-debug:
     name: Commal Tools - Android Debug APK
-    max_build_duration: 30
+    max_build_duration: 35
     environment:
       flutter: stable
       java: 17
     scripts:
-      - name: Bootstrap Flutter Android project if missing
+      - name: Bootstrap Android project, wire MainActivity & inject configs
         script: |
           if [ ! -d "android" ]; then
             flutter create --platforms=android --org com.dts --project-name commal_tools .
           fi
+
+          # Xóa MainActivity mặc định nếu flutter create sinh sai package
+          rm -rf android/app/src/main/kotlin/com/dts/commal_tools
+
+          # Chép file cấu hình Firebase & keystore debug
           mkdir -p android/app
-          if [ -f "native_config/google-services.json" ]; then
-            cp native_config/google-services.json android/app/google-services.json
-          fi
-          if [ -f "native_config/dts-debug.keystore" ]; then
-            cp native_config/dts-debug.keystore android/app/dts-debug.keystore
-          fi
-          if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
-            sed -i.bak 's/android:label="[^"]*"/android:label="Commal Tools"/g' android/app/src/main/AndroidManifest.xml
-          fi
-          if [ -f "android/app/build.gradle.kts" ]; then
-            sed -i.bak 's/applicationId = "[^"]*"/applicationId = "com.dts.androidbox"/g' android/app/build.gradle.kts
-            sed -i.bak 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
-          elif [ -f "android/app/build.gradle" ]; then
-            sed -i.bak 's/applicationId "[^"]*"/applicationId "com.dts.androidbox"/g' android/app/build.gradle
-            sed -i.bak 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' android/app/build.gradle
-          fi
+          cp -f native_config/google-services.json android/app/google-services.json
+          cp -f native_config/dts-debug.keystore android/app/dts-debug.keystore
+
+          # Chép các file Kotlin đúng cấu trúc package
+          mkdir -p android/app/src/main/kotlin/com/dts/androidbox/adb
+          mkdir -p android/app/src/main/kotlin/com/dts/androidbox/service
+          mkdir -p android/app/src/main/kotlin/com/dts/androidbox/model
+
+          cp -f native_bridge/android/MainActivity.kt android/app/src/main/kotlin/com/dts/androidbox/MainActivity.kt
+          cp -f native_bridge/android/CommalAdbBridge.kt android/app/src/main/kotlin/com/dts/androidbox/CommalAdbBridge.kt
+          cp -f native_bridge/android/DirectADBClient.kt android/app/src/main/kotlin/com/dts/androidbox/adb/DirectADBClient.kt
+          cp -f native_bridge/android/AirDroidAutomator.kt android/app/src/main/kotlin/com/dts/androidbox/service/AirDroidAutomator.kt
+          cp -f native_bridge/android/NetworkScanner.kt android/app/src/main/kotlin/com/dts/androidbox/service/NetworkScanner.kt
+          cp -f native_bridge/android/CommalModels.kt android/app/src/main/kotlin/com/dts/androidbox/model/CommalModels.kt
+
+          # Cập nhật AndroidManifest.xml: tên app + quyền mạng/camera/GPS/bộ nhớ
+          python3 - << 'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              text = manifest.read_text(encoding="utf-8")
+              import re
+              text = re.sub(r'android:label="[^"]*"', 'android:label="Commal Tools"', text, count=1)
+              if 'android:usesCleartextTraffic' not in text:
+                  text = text.replace('<application', '<application\n        android:usesCleartextTraffic="true"', 1)
+              perms = [
+                  '<uses-permission android:name="android.permission.INTERNET" />',
+                  '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
+                  '<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />',
+                  '<uses-permission android:name="android.permission.CAMERA" />',
+                  '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+                  '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+                  '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
+                  '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
+              ]
+              missing = [p for p in perms if p.split('"')[1] not in text]
+              if missing:
+                  text = text.replace('<application', '\n    '.join(missing) + '\n    <application', 1)
+              manifest.write_text(text, encoding="utf-8")
+          PY
+
+          # Cập nhật build.gradle(.kts): namespace/applicationId, minSdk 24, coroutines, debug keystore cố định
+          python3 - << 'PY'
+          from pathlib import Path
+          import re
+
+          gradle_kts = Path("android/app/build.gradle.kts")
+          gradle_groovy = Path("android/app/build.gradle")
+          if gradle_kts.exists():
+              t = gradle_kts.read_text(encoding="utf-8")
+              t = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.dts.androidbox"', t)
+              t = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.dts.androidbox"', t)
+              t = t.replace('minSdk = flutter.minSdkVersion', 'minSdk = 24')
+              if 'kotlinx-coroutines-android' not in t:
+                  if 'dependencies {' in t:
+                      t = t.replace('dependencies {', 'dependencies {\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")', 1)
+                  else:
+                      t += '\ndependencies {\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")\n}\n'
+              gradle_kts.write_text(t, encoding="utf-8")
+          elif gradle_groovy.exists():
+              t = gradle_groovy.read_text(encoding="utf-8")
+              t = re.sub(r'namespace\s+"[^"]*"', 'namespace "com.dts.androidbox"', t)
+              t = re.sub(r'applicationId\s+"[^"]*"', 'applicationId "com.dts.androidbox"', t)
+              t = t.replace('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 24')
+              if 'kotlinx-coroutines-android' not in t:
+                  t = t.replace('dependencies {', 'dependencies {\n    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1"', 1)
+              gradle_groovy.write_text(t, encoding="utf-8")
+          PY
+
+          # Đảm bảo plugin google-services ở root build.gradle(.kts) & app build.gradle(.kts)
+          python3 - << 'PY'
+          from pathlib import Path
+          root_kts = Path("android/settings.gradle.kts")
+          if root_kts.exists():
+              t = root_kts.read_text(encoding="utf-8")
+              if 'com.google.gms.google-services' not in t:
+                  t = t.replace(
+                      'id("org.jetbrains.kotlin.android")',
+                      'id("com.google.gms.google-services") version "4.4.2" apply false\n    id("org.jetbrains.kotlin.android")'
+                  )
+                  root_kts.write_text(t, encoding="utf-8")
+          app_kts = Path("android/app/build.gradle.kts")
+          if app_kts.exists():
+              t = app_kts.read_text(encoding="utf-8")
+              if 'com.google.gms.google-services' not in t:
+                  t = t.replace(
+                      'id("dev.flutter.flutter-gradle-plugin")',
+                      'id("dev.flutter.flutter-gradle-plugin")\n    id("com.google.gms.google-services")'
+                  )
+                  app_kts.write_text(t, encoding="utf-8")
+          PY
       - name: Get Flutter packages
         script: flutter pub get
       - name: Build Android Debug APK
@@ -42,17 +122,69 @@ workflows:
       flutter: stable
       xcode: latest
     scripts:
-      - name: Bootstrap Flutter iOS project if missing
+      - name: Bootstrap iOS project, wire AppDelegate & register Swift files
         script: |
           if [ ! -d "ios" ]; then
             flutter create --platforms=ios --org com.dts --project-name commal_tools .
           fi
-          if [ -f "native_config/GoogleService-Info.plist" ]; then
-            cp native_config/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
-          fi
+
+          # Chép GoogleService-Info.plist & các file Swift (loại bỏ ADBService.swift cũ không dùng)
+          cp -f native_config/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
+          cp -f native_bridge/ios/AppDelegate.swift ios/Runner/AppDelegate.swift
+          cp -f native_bridge/ios/CommalAdbBridge.swift ios/Runner/CommalAdbBridge.swift
+          cp -f native_bridge/ios/ADBKeyStore.swift ios/Runner/ADBKeyStore.swift
+          cp -f native_bridge/ios/DirectADBClient.swift ios/Runner/DirectADBClient.swift
+          cp -f native_bridge/ios/NetworkScanner.swift ios/Runner/NetworkScanner.swift
+          cp -f native_bridge/ios/AirDroidAutomator.swift ios/Runner/AirDroidAutomator.swift
+
+          # Đăng ký toàn bộ file Swift vào Xcode target Runner để Xcode chắc chắn biên dịch
+          ruby - << 'RB'
+          require 'xcodeproj'
+          project_path = 'ios/Runner.xcodeproj'
+          project = Xcodeproj::Project.open(project_path)
+          target = project.targets.find { |t| t.name == 'Runner' }
+          group = project.main_group.find_subpath('Runner', true)
+          swift_files = %w[
+            CommalAdbBridge.swift
+            ADBKeyStore.swift
+            DirectADBClient.swift
+            NetworkScanner.swift
+            AirDroidAutomator.swift
+          ]
+          swift_files.each do |fname|
+            existing = group.files.find { |f| f.path == fname }
+            ref = existing || group.new_reference(fname)
+            unless target.source_build_phase.files_references.include?(ref)
+              target.add_file_references([ref])
+            end
+          end
+          # Thêm GoogleService-Info.plist vào Copy Bundle Resources nếu chưa có
+          plist_ref = group.files.find { |f| f.path == 'GoogleService-Info.plist' } || group.new_reference('GoogleService-Info.plist')
+          unless target.resources_build_phase.files_references.include?(plist_ref)
+            target.resources_build_phase.add_file_reference(plist_ref)
+          end
+          project.save
+          RB
+
+          # Cập nhật Info.plist: tên app, quyền Camera/Ảnh/GPS/Mạng LAN & Google Sign-In URL Scheme
           if [ -f "ios/Runner/Info.plist" ]; then
-            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Commal Tools" ios/Runner/Info.plist ||             /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Commal Tools" ios/Runner/Info.plist
+            PLIST="ios/Runner/Info.plist"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Commal Tools" "$PLIST" || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Commal Tools" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleName Commal Tools" "$PLIST" || /usr/libexec/PlistBuddy -c "Add :CFBundleName string Commal Tools" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string Commal Tools dùng camera để quét nhãn MAC và chụp ảnh lắp đặt." "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string Commal Tools truy cập ảnh để đọc mã MAC và đính kèm ảnh lắp đặt." "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string Commal Tools dùng vị trí để tự điền địa chỉ và gắn ghim bản đồ." "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string Commal Tools tìm Android Box trong mạng Wi-Fi nội bộ để kết nối ADB." "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :NSBonjourServices array" "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :NSBonjourServices:0 string _adb._tcp" "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :GIDClientID string 1080487133665-9g601775rlctnn4jl2t53hnjh2jfmldg.apps.googleusercontent.com" "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST" || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string com.googleusercontent.apps.1080487133665-9g601775rlctnn4jl2t53hnjh2jfmldg" "$PLIST" || true
           fi
+
+          # Đổi Bundle Identifier sang com.dts.androidbox
           if [ -f "ios/Runner.xcodeproj/project.pbxproj" ]; then
             sed -i.bak 's/PRODUCT_BUNDLE_IDENTIFIER = com\.dts\.commalTools/PRODUCT_BUNDLE_IDENTIFIER = com.dts.androidbox/g' ios/Runner.xcodeproj/project.pbxproj
             sed -i.bak 's/PRODUCT_BUNDLE_IDENTIFIER = com\.dts\.commal_tools/PRODUCT_BUNDLE_IDENTIFIER = com.dts.androidbox/g' ios/Runner.xcodeproj/project.pbxproj
