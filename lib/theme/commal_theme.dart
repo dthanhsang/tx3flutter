@@ -40,7 +40,7 @@ ThemeData buildCommalTheme({required bool isDark}) {
     brightness: isDark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: p.bg,
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       color: p.card,
       elevation: 0,
       margin: EdgeInsets.zero,
@@ -66,7 +66,7 @@ ThemeData buildCommalTheme({required bool isDark}) {
         borderSide: BorderSide(color: p.accent, width: 1.4),
       ),
     ),
-    dialogTheme: DialogTheme(
+    dialogTheme: DialogThemeData(
       backgroundColor: p.card,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
