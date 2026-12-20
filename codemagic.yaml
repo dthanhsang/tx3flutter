@@ -1,0 +1,70 @@
+workflows:
+  android-debug:
+    name: Commal Tools - Android Debug APK
+    max_build_duration: 30
+    environment:
+      flutter: stable
+      java: 17
+    scripts:
+      - name: Bootstrap Flutter Android project if missing
+        script: |
+          if [ ! -d "android" ]; then
+            flutter create --platforms=android --org com.dts --project-name commal_tools .
+          fi
+          mkdir -p android/app
+          if [ -f "native_config/google-services.json" ]; then
+            cp native_config/google-services.json android/app/google-services.json
+          fi
+          if [ -f "native_config/dts-debug.keystore" ]; then
+            cp native_config/dts-debug.keystore android/app/dts-debug.keystore
+          fi
+          if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
+            sed -i.bak 's/android:label="[^"]*"/android:label="Commal Tools"/g' android/app/src/main/AndroidManifest.xml
+          fi
+          if [ -f "android/app/build.gradle.kts" ]; then
+            sed -i.bak 's/applicationId = "[^"]*"/applicationId = "com.dts.androidbox"/g' android/app/build.gradle.kts
+            sed -i.bak 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
+          elif [ -f "android/app/build.gradle" ]; then
+            sed -i.bak 's/applicationId "[^"]*"/applicationId "com.dts.androidbox"/g' android/app/build.gradle
+            sed -i.bak 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' android/app/build.gradle
+          fi
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Build Android Debug APK
+        script: flutter build apk --debug --build-number=$BUILD_NUMBER
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
+
+  ios-unsigned:
+    name: Commal Tools - iOS Unsigned IPA
+    max_build_duration: 45
+    environment:
+      flutter: stable
+      xcode: latest
+    scripts:
+      - name: Bootstrap Flutter iOS project if missing
+        script: |
+          if [ ! -d "ios" ]; then
+            flutter create --platforms=ios --org com.dts --project-name commal_tools .
+          fi
+          if [ -f "native_config/GoogleService-Info.plist" ]; then
+            cp native_config/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
+          fi
+          if [ -f "ios/Runner/Info.plist" ]; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Commal Tools" ios/Runner/Info.plist ||             /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Commal Tools" ios/Runner/Info.plist
+          fi
+          if [ -f "ios/Runner.xcodeproj/project.pbxproj" ]; then
+            sed -i.bak 's/PRODUCT_BUNDLE_IDENTIFIER = com\.dts\.commalTools/PRODUCT_BUNDLE_IDENTIFIER = com.dts.androidbox/g' ios/Runner.xcodeproj/project.pbxproj
+            sed -i.bak 's/PRODUCT_BUNDLE_IDENTIFIER = com\.dts\.commal_tools/PRODUCT_BUNDLE_IDENTIFIER = com.dts.androidbox/g' ios/Runner.xcodeproj/project.pbxproj
+          fi
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Build unsigned iOS Release IPA
+        script: |
+          flutter build ios --release --no-codesign --build-number=$BUILD_NUMBER
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa && zip -r Commal-Tools-unsigned.ipa Payload
+    artifacts:
+      - build/ipa/*.ipa

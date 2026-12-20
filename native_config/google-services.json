@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "1080487133665",
+    "project_id": "dts-1f1a8",
+    "storage_bucket": "dts-1f1a8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1080487133665:android:94f0dd3fd650bc75df12a0",
+        "android_client_info": {
+          "package_name": "com.dts.androidbox"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1080487133665-b9m668g3cs7m4bmk77at034m3kpnj8jn.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dts.androidbox",
+            "certificate_hash": "e4bd20d0b7284e3c7d8d89872dc15b4fb7c9b21c"
+          }
+        },
+        {
+          "client_id": "1080487133665-fudcccc9342s8euops1uhfibht5gih0g.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA2DJDjJaYBNc1FOTZjjUD9Y__V-juIFnc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1080487133665-fudcccc9342s8euops1uhfibht5gih0g.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1080487133665-9g601775rlctnn4jl2t53hnjh2jfmldg.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.dts.androidbox"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
