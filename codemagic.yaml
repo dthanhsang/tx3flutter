@@ -5,6 +5,8 @@ workflows:
     environment:
       flutter: stable
       java: 17
+      groups:
+        - dts_github
     scripts:
       - name: Bootstrap Android project, wire MainActivity & inject configs
         script: |
@@ -35,10 +37,10 @@ workflows:
           # Cập nhật AndroidManifest.xml: tên app + quyền mạng/camera/GPS/bộ nhớ
           python3 - << 'PY'
           from pathlib import Path
+          import re
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           if manifest.exists():
               text = manifest.read_text(encoding="utf-8")
-              import re
               text = re.sub(r'android:label="[^"]*"', 'android:label="Commal Tools"', text, count=1)
               if 'android:usesCleartextTraffic' not in text:
                   text = text.replace('<application', '<application\n        android:usesCleartextTraffic="true"', 1)
@@ -58,7 +60,7 @@ workflows:
               manifest.write_text(text, encoding="utf-8")
           PY
 
-          # Cập nhật build.gradle(.kts): namespace/applicationId, minSdk 24, coroutines, debug keystore cố định
+          # Cập nhật build.gradle(.kts): namespace/applicationId, minSdk 24, coroutines
           python3 - << 'PY'
           from pathlib import Path
           import re
@@ -86,7 +88,7 @@ workflows:
               gradle_groovy.write_text(t, encoding="utf-8")
           PY
 
-          # Đảm bảo plugin google-services ở root build.gradle(.kts) & app build.gradle(.kts)
+          # Đảm bảo plugin google-services ở root settings.gradle.kts & app build.gradle.kts
           python3 - << 'PY'
           from pathlib import Path
           root_kts = Path("android/settings.gradle.kts")
@@ -111,9 +113,68 @@ workflows:
       - name: Get Flutter packages
         script: flutter pub get
       - name: Build Android Debug APK
-        script: flutter build apk --debug --build-number=$BUILD_NUMBER
+        script: |
+          flutter build apk --debug --build-number=$BUILD_NUMBER
+          cp -f build/app/outputs/flutter-apk/app-debug.apk "build/app/outputs/flutter-apk/Commal-Tools-v2.0.${BUILD_NUMBER}.apk"
+      - name: Publish APK to GitHub Release
+        script: |
+          if [ -z "${GITHUB_TOKEN:-}" ] || [ -z "${GITHUB_REPO:-}" ]; then
+            echo "Bỏ qua upload GitHub Release vì chưa cấu hình GITHUB_TOKEN/GITHUB_REPO trong nhóm dts_github."
+            exit 0
+          fi
+          ASSET_FILE="build/app/outputs/flutter-apk/Commal-Tools-v2.0.${BUILD_NUMBER}.apk"
+          TAG="v2.0.${BUILD_NUMBER}"
+          ASSET_NAME="Commal-Tools-v2.0.${BUILD_NUMBER}.apk"
+          python3 - << PY
+          import json, os, urllib.request, urllib.error
+
+          repo = os.environ["GITHUB_REPO"].strip()
+          token = os.environ["GITHUB_TOKEN"].strip()
+          tag = "${TAG}"
+          asset_file = "${ASSET_FILE}"
+          asset_name = "${ASSET_NAME}"
+
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "codemagic-commal-tools",
+          }
+
+          def req(url, method="GET", data=None, content_type=None):
+              h = dict(headers)
+              if content_type:
+                  h["Content-Type"] = content_type
+              r = urllib.request.Request(url, data=data, headers=h, method=method)
+              with urllib.request.urlopen(r) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          try:
+              rel = req(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+          except urllib.error.HTTPError:
+              payload = json.dumps({
+                  "tag_name": tag,
+                  "name": f"Commal Tools {tag}",
+                  "body": "Bản build tự động từ Codemagic (Android APK & iOS IPA).",
+                  "draft": False,
+                  "prerelease": False,
+              }).encode("utf-8")
+              try:
+                  rel = req(f"https://api.github.com/repos/{repo}/releases", "POST", payload, "application/json")
+              except urllib.error.HTTPError:
+                  rel = req(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+
+          upload_url = rel["upload_url"].split("{", 1)[0] + f"?name={asset_name}"
+          for a in rel.get("assets", []):
+              if a.get("name") == asset_name:
+                  req(f"https://api.github.com/repos/{repo}/releases/assets/{a['id']}", "DELETE")
+          with open(asset_file, "rb") as f:
+              blob = f.read()
+          out = req(upload_url, "POST", blob, "application/octet-stream")
+          print("Đã đẩy lên GitHub Release:", out.get("browser_download_url"))
+          PY
     artifacts:
-      - build/app/outputs/flutter-apk/*.apk
+      - build/app/outputs/flutter-apk/Commal-Tools-v2.0.*.apk
 
   ios-unsigned:
     name: Commal Tools - iOS Unsigned IPA
@@ -121,6 +182,8 @@ workflows:
     environment:
       flutter: stable
       xcode: latest
+      groups:
+        - dts_github
     scripts:
       - name: Bootstrap iOS project, wire AppDelegate & register Swift files
         script: |
@@ -158,7 +221,6 @@ workflows:
               target.add_file_references([ref])
             end
           end
-          # Thêm GoogleService-Info.plist vào Copy Bundle Resources nếu chưa có
           plist_ref = group.files.find { |f| f.path == 'GoogleService-Info.plist' } || group.new_reference('GoogleService-Info.plist')
           unless target.resources_build_phase.files_references.include?(plist_ref)
             target.resources_build_phase.add_file_reference(plist_ref)
@@ -197,6 +259,63 @@ workflows:
           rm -rf build/ipa
           mkdir -p build/ipa/Payload
           cp -r build/ios/iphoneos/Runner.app build/ipa/Payload/
-          cd build/ipa && zip -r Commal-Tools-unsigned.ipa Payload
+          cd build/ipa && zip -r "Commal-Tools-v2.0.${BUILD_NUMBER}-unsigned.ipa" Payload
+      - name: Publish IPA to GitHub Release
+        script: |
+          if [ -z "${GITHUB_TOKEN:-}" ] || [ -z "${GITHUB_REPO:-}" ]; then
+            echo "Bỏ qua upload GitHub Release vì chưa cấu hình GITHUB_TOKEN/GITHUB_REPO trong nhóm dts_github."
+            exit 0
+          fi
+          ASSET_FILE="build/ipa/Commal-Tools-v2.0.${BUILD_NUMBER}-unsigned.ipa"
+          TAG="v2.0.${BUILD_NUMBER}"
+          ASSET_NAME="Commal-Tools-v2.0.${BUILD_NUMBER}-unsigned.ipa"
+          python3 - << PY
+          import json, os, urllib.request, urllib.error
+
+          repo = os.environ["GITHUB_REPO"].strip()
+          token = os.environ["GITHUB_TOKEN"].strip()
+          tag = "${TAG}"
+          asset_file = "${ASSET_FILE}"
+          asset_name = "${ASSET_NAME}"
+
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "codemagic-commal-tools",
+          }
+
+          def req(url, method="GET", data=None, content_type=None):
+              h = dict(headers)
+              if content_type:
+                  h["Content-Type"] = content_type
+              r = urllib.request.Request(url, data=data, headers=h, method=method)
+              with urllib.request.urlopen(r) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          try:
+              rel = req(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+          except urllib.error.HTTPError:
+              payload = json.dumps({
+                  "tag_name": tag,
+                  "name": f"Commal Tools {tag}",
+                  "body": "Bản build tự động từ Codemagic (Android APK & iOS IPA).",
+                  "draft": False,
+                  "prerelease": False,
+              }).encode("utf-8")
+              try:
+                  rel = req(f"https://api.github.com/repos/{repo}/releases", "POST", payload, "application/json")
+              except urllib.error.HTTPError:
+                  rel = req(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+
+          upload_url = rel["upload_url"].split("{", 1)[0] + f"?name={asset_name}"
+          for a in rel.get("assets", []):
+              if a.get("name") == asset_name:
+                  req(f"https://api.github.com/repos/{repo}/releases/assets/{a['id']}", "DELETE")
+          with open(asset_file, "rb") as f:
+              blob = f.read()
+          out = req(upload_url, "POST", blob, "application/octet-stream")
+          print("Đã đẩy lên GitHub Release:", out.get("browser_download_url"))
+          PY
     artifacts:
       - build/ipa/*.ipa
