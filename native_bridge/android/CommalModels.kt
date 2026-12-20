@@ -8,7 +8,9 @@ enum class NetworkScanMode {
 }
 
 data class DiscoveredDevice(
-    val ip: String,
+    val host: String,
     val port: Int = 5555,
     val viaHotspot: Boolean = false
-)
+) {
+    val ip: String get() = host
+}

@@ -6,7 +6,7 @@ workflows:
       flutter: stable
       java: 17
       groups:
-        - dts_github
+        - dts-grop
     scripts:
       - name: Bootstrap Android project, wire MainActivity & inject configs
         script: |
@@ -119,7 +119,7 @@ workflows:
       - name: Publish APK to GitHub Release
         script: |
           if [ -z "${GITHUB_TOKEN:-}" ] || [ -z "${GITHUB_REPO:-}" ]; then
-            echo "Bỏ qua upload GitHub Release vì chưa cấu hình GITHUB_TOKEN/GITHUB_REPO trong nhóm dts_github."
+            echo "Bỏ qua upload GitHub Release vì chưa cấu hình GITHUB_TOKEN/GITHUB_REPO trong nhóm dts-grop."
             exit 0
           fi
           ASSET_FILE="build/app/outputs/flutter-apk/Commal-Tools-v2.0.${BUILD_NUMBER}.apk"
@@ -183,7 +183,7 @@ workflows:
       flutter: stable
       xcode: latest
       groups:
-        - dts_github
+        - dts-grop
     scripts:
       - name: Bootstrap iOS project, wire AppDelegate & register Swift files
         script: |
@@ -263,7 +263,7 @@ workflows:
       - name: Publish IPA to GitHub Release
         script: |
           if [ -z "${GITHUB_TOKEN:-}" ] || [ -z "${GITHUB_REPO:-}" ]; then
-            echo "Bỏ qua upload GitHub Release vì chưa cấu hình GITHUB_TOKEN/GITHUB_REPO trong nhóm dts_github."
+            echo "Bỏ qua upload GitHub Release vì chưa cấu hình GITHUB_TOKEN/GITHUB_REPO trong nhóm dts-grop."
             exit 0
           fi
           ASSET_FILE="build/ipa/Commal-Tools-v2.0.${BUILD_NUMBER}-unsigned.ipa"
