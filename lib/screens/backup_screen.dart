@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/app_store.dart';
@@ -89,6 +91,30 @@ class BackupScreen extends StatelessWidget {
                     warehouse: store.warehouse,
                   );
                   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+                },
+              ),
+              Divider(height: 1, color: p.border),
+              ListTile(
+                leading: Icon(Icons.restore_rounded, color: p.accent),
+                title: Text('Khôi phục từ file JSON', style: TextStyle(fontWeight: FontWeight.w600, color: p.textPrimary)),
+                subtitle: Text('Nhập lại bản sao lưu lắp đặt & kho box', style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () async {
+                  final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['json']);
+                  if (res == null || res.files.single.path == null) return;
+                  try {
+                    final raw = await File(res.files.single.path!).readAsString();
+                    final (iCount, wCount) = await store.importBackupJson(raw);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Đã khôi phục $iCount lắp đặt & $wCount box trong kho')),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi đọc JSON: $e')));
+                    }
+                  }
                 },
               ),
               Divider(height: 1, color: p.border),

@@ -21,6 +21,9 @@ workflows:
           mkdir -p android/app
           cp -f native_config/google-services.json android/app/google-services.json
           cp -f native_config/dts-debug.keystore android/app/dts-debug.keystore
+          if [ -d "native_config/icons" ]; then
+            cp -rf native_config/icons/mipmap-* android/app/src/main/res/
+          fi
 
           # Chép các file Kotlin đúng cấu trúc package
           mkdir -p android/app/src/main/kotlin/com/dts/androidbox/adb
@@ -123,6 +126,19 @@ workflows:
                       t = t.replace('dependencies {', 'dependencies {\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")', 1)
                   else:
                       t += '\ndependencies {\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")\n}\n'
+              if 'dts-debug.keystore' not in t:
+                  sign_block = (
+                      'android {\n'
+                      '    signingConfigs {\n'
+                      '        getByName("debug") {\n'
+                      '            storeFile = file("dts-debug.keystore")\n'
+                      '            storePassword = "android"\n'
+                      '            keyAlias = "androiddebugkey"\n'
+                      '            keyPassword = "android"\n'
+                      '        }\n'
+                      '    }\n'
+                  )
+                  t = t.replace('android {', sign_block, 1)
               gradle_kts.write_text(t, encoding="utf-8")
           elif gradle_groovy.exists():
               t = gradle_groovy.read_text(encoding="utf-8")
@@ -241,6 +257,10 @@ workflows:
 
           # Chép GoogleService-Info.plist & các file Swift (loại bỏ ADBService.swift cũ không dùng)
           cp -f native_config/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
+          if [ -d "native_config/ios_appicon/AppIcon.appiconset" ]; then
+            rm -rf ios/Runner/Assets.xcassets/AppIcon.appiconset
+            cp -R native_config/ios_appicon/AppIcon.appiconset ios/Runner/Assets.xcassets/AppIcon.appiconset
+          fi
           cp -f native_bridge/ios/AppDelegate.swift ios/Runner/AppDelegate.swift
           cp -f native_bridge/ios/CommalAdbBridge.swift ios/Runner/CommalAdbBridge.swift
           cp -f native_bridge/ios/ADBKeyStore.swift ios/Runner/ADBKeyStore.swift

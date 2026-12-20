@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'live_mac_scanner_screen.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -75,6 +76,16 @@ class _InstallScreenState extends State<InstallScreen> {
   }
 
   Future<void> _ocrMacInto(TextEditingController ctrl, ImageSource src) async {
+    if (src == ImageSource.camera) {
+      final mac = await Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => const LiveMacScannerScreen()),
+      );
+      if (mac != null && mac.isNotEmpty && mounted) {
+        ctrl.text = mac;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã nhận diện MAC: $mac')));
+      }
+      return;
+    }
     setState(() => _ocrLoading = true);
     final (path, mac) = await MacOcrService.pickAndExtractMac(source: src);
     if (!mounted) return;
@@ -484,6 +495,38 @@ class _InstallScreenState extends State<InstallScreen> {
                 ),
               ],
               const SizedBox(height: 12),
+              _sheetRow(p, Icons.info_outline_rounded, 'Chi tiết Box', p.accent, () {
+                Navigator.pop(ctx);
+                showDialog(
+                  context: context,
+                  builder: (d) => AlertDialog(
+                    title: Text('Chi tiết Box • ${item.macAddress}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    content: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Dịch vụ: ${item.service.label}'),
+                          Text('Loại thao tác: ${item.actionType.label}'),
+                          Text('Ngày giờ: ${item.installedAt.toLocal()}'),
+                          if (item.internationalId.isNotEmpty) Text('ID Quốc tế: ${item.internationalId}'),
+                          if (item.serviceId.isNotEmpty) Text('ID dịch vụ: ${item.serviceId}'),
+                          if (item.room.isNotEmpty) Text('Phòng: ${item.room}'),
+                          if (item.address.isNotEmpty) Text('Địa chỉ: ${item.address}'),
+                          if (item.expiryDays != null) Text('Thời hạn: ${item.expiryDays} ngày'),
+                          if (item.expiryAt != null) Text('Hết hạn: ${item.expiryAt!.toLocal()}'),
+                          if (item.note.isNotEmpty) Text('Ghi chú: ${item.note}'),
+                          if (item.hasLocation) Text('GPS: ${item.latitude}, ${item.longitude}'),
+                        ],
+                      ),
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(d), child: const Text('Đóng')),
+                    ],
+                  ),
+                );
+              }),
+              const SizedBox(height: 8),
               _sheetRow(p, Icons.edit_outlined, 'Sửa thông tin', p.accent, () {
                 Navigator.pop(ctx);
                 _openEditDialog(item);

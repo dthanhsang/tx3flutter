@@ -1,11 +1,53 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/app_store.dart';
 import '../services/firebase_sync_service.dart';
 import '../theme/commal_theme.dart';
 
-class AboutScreen extends StatelessWidget {
+class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
+
+  @override
+  State<AboutScreen> createState() => _AboutScreenState();
+}
+
+class _AboutScreenState extends State<AboutScreen> {
+  static const _currentVersion = '2.0.0';
+  bool _checkingUpdate = false;
+  String _updateNote = '';
+  String? _latestUrl;
+
+  Future<void> _checkUpdate() async {
+    setState(() {
+      _checkingUpdate = true;
+      _updateNote = '';
+      _latestUrl = null;
+    });
+    try {
+      final resp = await http.get(
+        Uri.parse('https://api.github.com/repos/dthanhsang/tx3flutter/releases/latest'),
+        headers: const {'Accept': 'application/vnd.github+json'},
+      );
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        final tag = (data['tag_name'] ?? '').toString();
+        final url = (data['html_url'] ?? '').toString();
+        setState(() {
+          _updateNote = tag.isEmpty ? 'Đã ở bản mới nhất' : 'Bản mới nhất trên GitHub: $tag';
+          _latestUrl = url.isEmpty ? null : url;
+        });
+      } else {
+        setState(() => _updateNote = 'Chưa có bản Release hoặc lỗi mạng (${resp.statusCode})');
+      }
+    } catch (e) {
+      setState(() => _updateNote = 'Không kiểm tra được cập nhật: $e');
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
 
   void _openChangePassword(BuildContext context) {
     final oldCtrl = TextEditingController();
@@ -113,9 +155,40 @@ class AboutScreen extends StatelessWidget {
             onChanged: (_) => store.toggleDarkMode(),
           ),
         ),
+        const SizedBox(height: 12),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(Icons.system_update_rounded, color: p.accent),
+                title: Text('Kiểm tra cập nhật', style: TextStyle(fontWeight: FontWeight.w600, color: p.textPrimary)),
+                subtitle: Text(
+                  _updateNote.isNotEmpty ? _updateNote : 'Phiên bản hiện tại: v$_currentVersion',
+                  style: TextStyle(fontSize: 12, color: p.textSecondary),
+                ),
+                trailing: _checkingUpdate
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.refresh_rounded),
+                onTap: _checkingUpdate ? null : _checkUpdate,
+              ),
+              if (_latestUrl != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => launchUrl(Uri.parse(_latestUrl!), mode: LaunchMode.externalApplication),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                      label: const Text('Mở trang tải bản mới trên GitHub'),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: 18),
         Text(
-          'Commal Tools v2.0.0 • © 2026 DTS@2026',
+          'Commal Tools v$_currentVersion • © 2026 DTS@2026',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: p.textSecondary),
         ),

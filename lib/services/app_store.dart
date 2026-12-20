@@ -219,4 +219,30 @@ class AppStore extends ChangeNotifier {
     await prefs.setString(_whKey, jsonEncode(warehouse.map((e) => e.toJson()).toList()));
     notifyListeners();
   }
+
+  Future<(int, int)> importBackupJson(String rawJson) async {
+    final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+    final instList = (decoded['installations'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(BoxInstallation.fromJson)
+        .toList();
+    final whList = (decoded['warehouse'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(WarehouseBox.fromJson)
+        .toList();
+    if (instList.isNotEmpty) {
+      installations
+        ..clear()
+        ..addAll(instList);
+      await _persistInstallations();
+    }
+    if (whList.isNotEmpty) {
+      warehouse
+        ..clear()
+        ..addAll(whList);
+      await _persistWarehouse();
+    }
+    notifyListeners();
+    return (instList.length, whList.length);
+  }
 }

@@ -36,6 +36,11 @@ class MacOcrService {
     }
   }
 
+  static Future<String?> scanFromGallery() async {
+    final (_, mac) = await pickAndExtractMac(source: ImageSource.gallery);
+    return mac;
+  }
+
   static Future<String?> pickPhotoPath({required ImageSource source}) async {
     final file = await _picker.pickImage(source: source, imageQuality: 80, maxWidth: 1600);
     return file?.path;
