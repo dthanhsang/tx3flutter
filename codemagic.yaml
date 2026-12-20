@@ -60,10 +60,55 @@ workflows:
               manifest.write_text(text, encoding="utf-8")
           PY
 
-          # Cập nhật build.gradle(.kts): namespace/applicationId, minSdk 24, coroutines
+          # Cập nhật build.gradle(.kts): namespace/applicationId, compileSdk 36, minSdk 24, coroutines
           python3 - << 'PY'
           from pathlib import Path
           import re
+
+          root_kts = Path("android/build.gradle.kts")
+          if root_kts.exists():
+              rt = root_kts.read_text(encoding="utf-8")
+              hook = (
+                  "\n// Force all plugins (file_picker, share_plus, ...) to compile against API 36\n"
+                  "subprojects {\n"
+                  "    if (name != \"app\") {\n"
+                  "        afterEvaluate {\n"
+                  "            val androidExt = extensions.findByName(\"android\")\n"
+                  "            if (androidExt != null) {\n"
+                  "                runCatching {\n"
+                  "                    androidExt.javaClass.getMethod(\"compileSdkVersion\", Int::class.javaPrimitiveType)\n"
+                  "                        .invoke(androidExt, 36)\n"
+                  "                }\n"
+                  "            }\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n"
+              )
+              if 'compileSdkVersion' not in rt:
+                  target = 'subprojects {'
+                  if target in rt:
+                      rt = rt.replace(target, hook + '\n' + target, 1)
+                  else:
+                      rt += '\n' + hook
+                  root_kts.write_text(rt, encoding="utf-8")
+
+          root_groovy = Path("android/build.gradle")
+          if root_groovy.exists():
+              rg = root_groovy.read_text(encoding="utf-8")
+              hook_g = (
+                  "\nsubprojects {\n"
+                  "    if (name != 'app') {\n"
+                  "        afterEvaluate { project ->\n"
+                  "            if (project.hasProperty('android')) {\n"
+                  "                project.android.compileSdkVersion 36\n"
+                  "            }\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n"
+              )
+              if 'compileSdkVersion 36' not in rg:
+                  rg = hook_g + '\n' + rg
+                  root_groovy.write_text(rg, encoding="utf-8")
 
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
@@ -71,6 +116,7 @@ workflows:
               t = gradle_kts.read_text(encoding="utf-8")
               t = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.dts.androidbox"', t)
               t = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.dts.androidbox"', t)
+              t = re.sub(r'compileSdk\s*=\s*\S+', 'compileSdk = 36', t)
               t = t.replace('minSdk = flutter.minSdkVersion', 'minSdk = 24')
               if 'kotlinx-coroutines-android' not in t:
                   if 'dependencies {' in t:
@@ -82,6 +128,8 @@ workflows:
               t = gradle_groovy.read_text(encoding="utf-8")
               t = re.sub(r'namespace\s+"[^"]*"', 'namespace "com.dts.androidbox"', t)
               t = re.sub(r'applicationId\s+"[^"]*"', 'applicationId "com.dts.androidbox"', t)
+              t = re.sub(r'compileSdkVersion\s+\S+', 'compileSdkVersion 36', t)
+              t = re.sub(r'compileSdk\s+\S+', 'compileSdk 36', t)
               t = t.replace('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 24')
               if 'kotlinx-coroutines-android' not in t:
                   t = t.replace('dependencies {', 'dependencies {\n    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1"', 1)
