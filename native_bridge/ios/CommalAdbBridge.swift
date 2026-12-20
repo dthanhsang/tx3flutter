@@ -128,15 +128,19 @@ final class CommalAdbBridge {
     }
 
     private func scanSubnetHosts(port: UInt16) async -> [String] {
-        guard let prefix = NetworkScanner.detectLocalSubnet() else { return [] }
-        let localIp = NetworkScanner.detectLocalNetwork()?.ipAddress
+        let info: (prefix: String?, localIp: String?) = await MainActor.run {
+            (NetworkScanner.detectLocalSubnet(), NetworkScanner.detectLocalNetwork()?.ipAddress)
+        }
+        guard let prefix = info.prefix else { return [] }
+        let localIp = info.localIp
         let range = (prefix == "172.20.10") ? Array(2...14) : Array(1...254)
         let targets = range.map { "\(prefix).\($0)" }.filter { $0 != localIp }
 
         return await withTaskGroup(of: String?.self) { group in
             for host in targets {
                 group.addTask {
-                    await self.isPortOpen(host: host, port: port, timeoutSeconds: 0.45) ? host : nil
+                    let open = await self.isPortOpen(host: host, port: port, timeoutSeconds: 0.45)
+                    return open ? host : nil
                 }
             }
             var hits: [String] = []
