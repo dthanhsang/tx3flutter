@@ -303,11 +303,49 @@ workflows:
         script: flutter pub get
       - name: Build unsigned iOS Release IPA
         script: |
+          set -euo pipefail
           flutter build ios --release --no-codesign --build-number=$BUILD_NUMBER
+
+          # Tìm đúng thư mục Runner.app (không giả định cứng 1 đường dẫn)
+          APP_PATH=""
+          for candidate in \
+            "build/ios/iphoneos/Runner.app" \
+            "build/ios/Release-iphoneos/Runner.app"; do
+            if [ -d "$candidate" ] && [ -f "$candidate/Info.plist" ]; then
+              APP_PATH="$candidate"
+              break
+            fi
+          done
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH="$(find build/ios -maxdepth 4 -type d -name 'Runner.app' 2>/dev/null | head -n 1 || true)"
+          fi
+          if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
+            echo "LỖI: Không tìm thấy Runner.app sau khi chạy flutter build ios!"
+            ls -la build/ios || true
+            exit 1
+          fi
+
+          echo "Đã tìm thấy: $APP_PATH"
+          du -sh "$APP_PATH"
+
           rm -rf build/ipa
           mkdir -p build/ipa/Payload
-          cp -r build/ios/iphoneos/Runner.app build/ipa/Payload/
-          cd build/ipa && zip -r "Commal-Tools-v2.0.${BUILD_NUMBER}-unsigned.ipa" Payload
+          cp -R "$APP_PATH" build/ipa/Payload/Runner.app
+
+          if [ ! -f "build/ipa/Payload/Runner.app/Info.plist" ]; then
+            echo "LỖI: Payload/Runner.app/Info.plist không tồn tại sau khi copy!"
+            exit 1
+          fi
+
+          IPA_NAME="Commal-Tools-v2.0.${BUILD_NUMBER}-unsigned.ipa"
+          (cd build/ipa && zip -qry "$IPA_NAME" Payload)
+          IPA_SIZE=$(wc -c < "build/ipa/$IPA_NAME" | tr -d ' ')
+          echo "Kích thước $IPA_NAME: $IPA_SIZE bytes"
+          ls -lh "build/ipa/$IPA_NAME"
+          if [ "$IPA_SIZE" -lt 1048576 ]; then
+            echo "LỖI: File IPA quá nhỏ (< 1 MB), dừng upload để tránh xuất file rỗng!"
+            exit 1
+          fi
       - name: Publish IPA to GitHub Release
         script: |
           if [ -z "${GITHUB_TOKEN:-}" ] || [ -z "${GITHUB_REPO:-}" ]; then
